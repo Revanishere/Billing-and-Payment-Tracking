@@ -9,6 +9,7 @@ import {
   Calculator,
   Search,
   BookmarkPlus,
+  RotateCcw,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -27,12 +28,14 @@ import type {
 interface InvoiceBuilderPageProps {
   draftInvoiceId?: string | null;
   initialTemplateId?: string | null;
+  onResetNew?: () => void;
   onIssuedOrSaved: (invoice: Invoice) => void;
 }
 
 export function InvoiceBuilderPage({
   draftInvoiceId,
   initialTemplateId,
+  onResetNew,
   onIssuedOrSaved,
 }: InvoiceBuilderPageProps) {
   const { activeTenant, activeFinancialYear, activeRole } = useAuth();
@@ -197,25 +200,61 @@ export function InvoiceBuilderPage({
           }))
         );
       } else {
-        const chosenTpl =
-          (initialTemplateId ? tplList.find((t) => t.id === initialTemplateId) : null) ??
-          tplList.find((t) => t.is_default) ??
-          tplList[0];
+        const storageKey = `rrm_unsaved_invoice_${activeTenant.id}`;
+        let restored = false;
+        if (!initialTemplateId) {
+          try {
+            const raw = localStorage.getItem(storageKey);
+            if (raw) {
+              const saved = JSON.parse(raw);
+              if (saved && saved.selectedTemplateId) {
+                setCurrentDraftId(saved.currentDraftId ?? null);
+                setInvoiceNumber(saved.invoiceNumber || 'Auto on Issue');
+                setSelectedTemplateId(saved.selectedTemplateId);
+                setSelectedCustomerId(saved.selectedCustomerId || '');
+                if (saved.invoiceDate) setInvoiceDate(saved.invoiceDate);
+                if (saved.dueDate) setDueDate(saved.dueDate);
+                if (saved.customFieldsData) setCustomFieldsData(saved.customFieldsData);
+                if (saved.manualOverrides) setManualOverrides(saved.manualOverrides);
+                if (typeof saved.qtyManuallyEdited === 'boolean') setQtyManuallyEdited(saved.qtyManuallyEdited);
+                if (Array.isArray(saved.items) && saved.items.length > 0) setItems(saved.items);
+                if (saved.discountType) setDiscountType(saved.discountType);
+                if (typeof saved.discountValue === 'number') setDiscountValue(saved.discountValue);
+                if (typeof saved.additionalCharges === 'number') setAdditionalCharges(saved.additionalCharges);
+                if (typeof saved.taxEnabled === 'boolean') setTaxEnabled(saved.taxEnabled);
+                if (saved.taxLabel) setTaxLabel(saved.taxLabel);
+                if (typeof saved.taxRate === 'number') setTaxRate(saved.taxRate);
+                if (typeof saved.notes === 'string') setNotes(saved.notes);
+                if (typeof saved.terms === 'string') setTerms(saved.terms);
+                restored = true;
+              }
+            }
+          } catch {
+            // ignore corrupted storage
+          }
+        }
 
-        if (chosenTpl) {
-          setSelectedTemplateId(chosenTpl.id);
-          const cfg = resolveTemplateConfig(chosenTpl);
-          setItems(
-            cfg.default_items.map((d, i) => ({
-              sort_order: i + 1,
-              description: d.description,
-              rate: d.rate,
-              quantity: d.quantity,
-              is_taxable: d.is_taxable,
-              amount: roundMoney(d.rate * d.quantity),
-              remarks: d.remarks ?? '',
-            }))
-          );
+        if (!restored) {
+          const chosenTpl =
+            (initialTemplateId ? tplList.find((t) => t.id === initialTemplateId) : null) ??
+            tplList.find((t) => t.is_default) ??
+            tplList[0];
+
+          if (chosenTpl) {
+            setSelectedTemplateId(chosenTpl.id);
+            const cfg = resolveTemplateConfig(chosenTpl);
+            setItems(
+              cfg.default_items.map((d, i) => ({
+                sort_order: i + 1,
+                description: d.description,
+                rate: d.rate,
+                quantity: d.quantity,
+                is_taxable: d.is_taxable,
+                amount: roundMoney(d.rate * d.quantity),
+                remarks: d.remarks ?? '',
+              }))
+            );
+          }
         }
       }
     } catch (err) {
@@ -228,6 +267,60 @@ export function InvoiceBuilderPage({
   useEffect(() => {
     loadWorkspaceData();
   }, [loadWorkspaceData]);
+
+  // Persist in-progress invoice form locally so browser tab reloads never lose typed entries
+  useEffect(() => {
+    if (loading || !activeTenant || !selectedTemplateId) return;
+    try {
+      const storageKey = `rrm_unsaved_invoice_${activeTenant.id}`;
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          currentDraftId,
+          invoiceNumber,
+          selectedTemplateId,
+          selectedCustomerId,
+          invoiceDate,
+          dueDate,
+          customFieldsData,
+          manualOverrides,
+          qtyManuallyEdited,
+          items,
+          discountType,
+          discountValue,
+          additionalCharges,
+          taxEnabled,
+          taxLabel,
+          taxRate,
+          notes,
+          terms,
+        })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [
+    loading,
+    activeTenant,
+    currentDraftId,
+    invoiceNumber,
+    selectedTemplateId,
+    selectedCustomerId,
+    invoiceDate,
+    dueDate,
+    customFieldsData,
+    manualOverrides,
+    qtyManuallyEdited,
+    items,
+    discountType,
+    discountValue,
+    additionalCharges,
+    taxEnabled,
+    taxLabel,
+    taxRate,
+    notes,
+    terms,
+  ]);
 
   const syncQtyFromFields = (fieldsData: Record<string, string | number>, force = false) => {
     if (!templateConfig.default_qty_formula) return;
@@ -434,6 +527,13 @@ export function InvoiceBuilderPage({
         p_invoice_id: savedDraft.id,
       });
       if (issueErr) throw issueErr;
+      if (activeTenant) {
+        try {
+          localStorage.removeItem(`rrm_unsaved_invoice_${activeTenant.id}`);
+        } catch {
+          // ignore
+        }
+      }
       onIssuedOrSaved(issued as Invoice);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to issue invoice');
@@ -459,6 +559,11 @@ export function InvoiceBuilderPage({
           </p>
         </div>
         <div className="btn-row">
+          {onResetNew && (
+            <button type="button" className="btn btn-secondary" onClick={onResetNew} title="Clear current form and start a fresh invoice">
+              <RotateCcw size={15} /> New / Clear
+            </button>
+          )}
           <button type="button" className="btn btn-secondary" onClick={() => setPreviewOpen(true)}>
             <Eye size={15} /> Preview A4 PDF
           </button>

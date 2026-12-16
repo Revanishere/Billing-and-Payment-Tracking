@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { SupabaseSetupScreen } from './components/SupabaseSetupScreen';
 import { AuthScreen } from './components/AuthScreen';
@@ -11,11 +11,41 @@ import { InvoiceBuilderPage } from './pages/InvoiceBuilderPage';
 import { InvoicesPage } from './pages/InvoicesPage';
 import { LedgerPage } from './pages/LedgerPage';
 
+const ACTIVE_TAB_KEY = 'rrm_active_tab';
+
+function getInitialTab(): NavTab {
+  try {
+    const saved = sessionStorage.getItem(ACTIVE_TAB_KEY) as NavTab | null;
+    const valid: NavTab[] = [
+      'dashboard',
+      'create-invoice',
+      'invoices',
+      'templates',
+      'customers',
+      'ledger',
+      'settings',
+    ];
+    if (saved && valid.includes(saved)) return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'dashboard';
+}
+
 function AppRouter() {
   const { configured, loading, session, activeTenant, activeFinancialYear, error } = useAuth();
-  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<NavTab>(getInitialTab);
   const [draftInvoiceId, setDraftInvoiceId] = useState<string | null>(null);
   const [initialTemplateId, setInitialTemplateId] = useState<string | null>(null);
+  const [builderNonce, setBuilderNonce] = useState(0);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(ACTIVE_TAB_KEY, activeTab);
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeTab]);
 
   if (!configured) {
     return <SupabaseSetupScreen />;
@@ -35,58 +65,71 @@ function AppRouter() {
   }
 
   const handleNavigate = (tab: NavTab) => {
-    if (tab === 'create-invoice') {
-      setDraftInvoiceId(null);
-    }
+    // Preserve in-progress invoice data when switching between sidebar tabs
     setActiveTab(tab);
+  };
+
+  const startNewInvoice = (templateId: string | null = null) => {
+    try {
+      localStorage.removeItem(`rrm_unsaved_invoice_${activeTenant.id}`);
+    } catch {
+      // ignore
+    }
+    setDraftInvoiceId(null);
+    setInitialTemplateId(templateId);
+    setBuilderNonce((n) => n + 1);
+    setActiveTab('create-invoice');
   };
 
   return (
     <AppLayout activeTab={activeTab} onNavigate={handleNavigate}>
       {error && <div className="alert alert-error">{error}</div>}
+
       {activeTab === 'dashboard' && (
         <DashboardPage key={`${activeTenant.id}-${activeFinancialYear?.id ?? 'none'}`} onNavigate={handleNavigate} />
       )}
-      {activeTab === 'create-invoice' && (
+
+      {/* Keep InvoiceBuilderPage mounted across tab switches so unsaved form data is never lost */}
+      <div style={{ display: activeTab === 'create-invoice' ? 'block' : 'none' }}>
         <InvoiceBuilderPage
-          key={`${activeTenant.id}-${draftInvoiceId ?? 'new'}-${initialTemplateId ?? 'default'}`}
+          key={`${activeTenant.id}-${draftInvoiceId ?? 'new'}-${initialTemplateId ?? 'default'}-${builderNonce}`}
           draftInvoiceId={draftInvoiceId}
           initialTemplateId={initialTemplateId}
+          onResetNew={() => startNewInvoice(null)}
           onIssuedOrSaved={() => {
             setDraftInvoiceId(null);
             setInitialTemplateId(null);
+            setBuilderNonce((n) => n + 1);
             setActiveTab('invoices');
           }}
         />
-      )}
+      </div>
+
       {activeTab === 'invoices' && (
         <InvoicesPage
           key={`${activeTenant.id}-${activeFinancialYear?.id ?? 'none'}`}
-          onCreateNew={() => {
-            setDraftInvoiceId(null);
-            setInitialTemplateId(null);
-            setActiveTab('create-invoice');
-          }}
+          onCreateNew={() => startNewInvoice(null)}
           onEditDraft={(id) => {
             setDraftInvoiceId(id);
+            setBuilderNonce((n) => n + 1);
             setActiveTab('create-invoice');
           }}
         />
       )}
+
       {activeTab === 'templates' && (
         <TemplatesPage
           key={activeTenant.id}
-          onUseTemplate={(tplId) => {
-            setDraftInvoiceId(null);
-            setInitialTemplateId(tplId);
-            setActiveTab('create-invoice');
-          }}
+          onUseTemplate={(tplId) => startNewInvoice(tplId)}
         />
       )}
+
       {activeTab === 'customers' && <CustomersPage key={activeTenant.id} />}
+
       {activeTab === 'ledger' && (
         <LedgerPage key={`${activeTenant.id}-${activeFinancialYear?.id ?? 'none'}`} />
       )}
+
       {activeTab === 'settings' && <SettingsPage key={activeTenant.id} />}
     </AppLayout>
   );

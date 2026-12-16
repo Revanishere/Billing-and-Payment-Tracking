@@ -123,11 +123,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .then(async ({ data }) => {
         if (!mounted) return;
         setSession(data.session);
-        if (data.session?.user) {
+        if (data.session?.user && loadedUserIdRef.current !== data.session.user.id) {
+          loadedUserIdRef.current = data.session.user.id;
           await loadWorkspace(data.session.user.id);
         }
       })
       .catch((err) => {
+        loadedUserIdRef.current = null;
         if (mounted) setError(err instanceof Error ? err.message : 'Failed to initialize session');
       })
       .finally(() => {
@@ -135,10 +137,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      setSession(nextSession);
+      if (nextSession) {
+        setSession(nextSession);
+      }
 
-      if (!nextSession?.user) {
+      if (event === 'SIGNED_OUT') {
         loadedUserIdRef.current = null;
+        setSession(null);
         setMemberships([]);
         setActiveTenant(null);
         setActiveRole(null);
@@ -148,14 +153,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Avoid unmounting the active screen on browser tab focus / token refresh for the same user
-      if (event === 'TOKEN_REFRESHED' || loadedUserIdRef.current === nextSession.user.id) {
+      if (!nextSession?.user) {
         return;
       }
 
+      // Never unmount or reload the UI on tab focus / token refresh / initial duplicate for the same user
+      if (
+        event === 'TOKEN_REFRESHED' ||
+        event === 'INITIAL_SESSION' ||
+        event === 'USER_UPDATED' ||
+        loadedUserIdRef.current === nextSession.user.id
+      ) {
+        return;
+      }
+
+      loadedUserIdRef.current = nextSession.user.id;
       setLoading(true);
       loadWorkspace(nextSession.user.id)
-        .catch((err) => setError(err instanceof Error ? err.message : 'Workspace error'))
+        .catch((err) => {
+          loadedUserIdRef.current = null;
+          setError(err instanceof Error ? err.message : 'Workspace error');
+        })
         .finally(() => setLoading(false));
     });
 
