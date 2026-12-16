@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+
+# Production builds & caches
+dist/
+frontend/dist/
+.vite/
+frontend/.vite/
+*.tsbuildinfo
+
+# Environment secrets (NEVER commit .env)
+.env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# Local backups & logs
+backups/*.json
+backups/*.xlsx
+backups/*.sql
+*.log
+npm-debug.log*
+
+# OS / Editor
+.DS_Store
+Thumbs.db

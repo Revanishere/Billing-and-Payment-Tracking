@@ -1,0 +1,14 @@
+{
+  "name": "rushiraj-school-billing-saas",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Root workspace runner for RushiRaj Multiservices School Bill & Payment Management SaaS",
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "preview": "npm --prefix frontend run preview",
+    "test": "npm --prefix frontend run test",
+    "verify:schema": "node backend/verify-schema.mjs",
+    "test:live": "node backend/test-phase1-live.mjs"
+  }
+}
