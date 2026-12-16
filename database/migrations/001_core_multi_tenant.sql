@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS public.tenants (
   upi_id text DEFAULT '',
   upi_payee_name text DEFAULT '',
   payment_instructions text DEFAULT 'Please include the Invoice Number in the payment reference.',
-  terms_and_conditions text DEFAULT '1. Subject to local jurisdiction.\n2. Please verify details upon receipt.',
+  terms_and_conditions text DEFAULT E'1. Subject to local jurisdiction.\n2. Please verify details upon receipt.',
   authorized_signatory text DEFAULT 'Authorized Signatory',
   -- Tax is OFF by default; admin must explicitly enable and configure GST/Tax
   tax_config jsonb NOT NULL DEFAULT '{

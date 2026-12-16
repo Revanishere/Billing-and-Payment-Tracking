@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS public.tenants (
   upi_id text DEFAULT '',
   upi_payee_name text DEFAULT '',
   payment_instructions text DEFAULT 'Please include the Invoice Number in the payment reference.',
-  terms_and_conditions text DEFAULT '1. Subject to local jurisdiction.\n2. Please verify details upon receipt.',
+  terms_and_conditions text DEFAULT E'1. Subject to local jurisdiction.\n2. Please verify details upon receipt.',
   authorized_signatory text DEFAULT 'Authorized Signatory',
   -- Tax is OFF by default; admin must explicitly enable and configure GST/Tax
   tax_config jsonb NOT NULL DEFAULT '{
@@ -1755,4 +1755,16 @@ GRANT EXECUTE ON FUNCTION public.seed_default_invoice_templates(uuid) TO authent
 GRANT EXECUTE ON FUNCTION public.duplicate_invoice_template(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.set_default_invoice_template(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.save_invoice_draft(uuid, uuid, uuid, uuid, uuid, text, date, date, text, numeric, boolean, text, numeric, numeric, jsonb, text, text, jsonb) TO authenticated;
+
+-- ============================================================================
+-- 009_fix_terms_newline.sql
+-- Replace literal '\n' stored in existing tenant terms_and_conditions with actual newline characters
+
+UPDATE public.tenants
+SET terms_and_conditions = replace(terms_and_conditions, '\n', E'\n')
+WHERE terms_and_conditions LIKE '%\n%';
+
+UPDATE public.invoices
+SET terms_and_conditions = replace(terms_and_conditions, '\n', E'\n')
+WHERE status = 'draft' AND terms_and_conditions LIKE '%\n%';
 

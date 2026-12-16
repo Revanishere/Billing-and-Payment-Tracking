@@ -322,7 +322,7 @@ export function InvoiceDocument({
             <div className="a4-footer-block">
               <strong>Terms &amp; Conditions:</strong>
               <div style={{ whiteSpace: 'pre-line' }}>
-                {invoice.terms_and_conditions || tenant.terms_and_conditions}
+                {(invoice.terms_and_conditions || tenant.terms_and_conditions).replace(/\\n/g, '\n')}
               </div>
             </div>
           )}

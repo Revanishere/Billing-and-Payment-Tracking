@@ -25,7 +25,7 @@ export function SettingsPage() {
   const [ifsc, setIfsc] = useState(activeTenant?.bank_details?.ifsc_code ?? '');
   const [branch, setBranch] = useState(activeTenant?.bank_details?.branch ?? '');
   const [paymentInstructions, setPaymentInstructions] = useState(activeTenant?.payment_instructions ?? '');
-  const [terms, setTerms] = useState(activeTenant?.terms_and_conditions ?? '');
+  const [terms, setTerms] = useState(() => (activeTenant?.terms_and_conditions ?? '').replace(/\\n/g, '\n'));
   const [signatory, setSignatory] = useState(activeTenant?.authorized_signatory ?? '');
 
   // Tax disabled by default unless explicitly configured

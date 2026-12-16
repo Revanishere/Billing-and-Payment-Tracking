@@ -60,6 +60,7 @@ export function InvoiceBuilderPage({
 
   const [customFieldsData, setCustomFieldsData] = useState<Record<string, string | number>>({});
   const [manualOverrides, setManualOverrides] = useState<Record<string, boolean>>({});
+  const [qtyManuallyEdited, setQtyManuallyEdited] = useState(false);
   const [items, setItems] = useState<InvoiceItem[]>([
     { sort_order: 1, description: '', rate: 0, quantity: 1, is_taxable: false, amount: 0, remarks: '' },
   ]);
@@ -71,7 +72,7 @@ export function InvoiceBuilderPage({
   const [taxLabel, setTaxLabel] = useState<string>(activeTenant?.tax_config?.tax_label ?? 'GST');
   const [taxRate, setTaxRate] = useState<number>(activeTenant?.tax_config?.default_rate ?? 0);
   const [notes, setNotes] = useState('');
-  const [terms, setTerms] = useState(activeTenant?.terms_and_conditions ?? '');
+  const [terms, setTerms] = useState(() => (activeTenant?.terms_and_conditions ?? '').replace(/\\n/g, '\n'));
 
   const [quickCustOpen, setQuickCustOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -228,9 +229,24 @@ export function InvoiceBuilderPage({
     loadWorkspaceData();
   }, [loadWorkspaceData]);
 
+  const syncQtyFromFields = (fieldsData: Record<string, string | number>, force = false) => {
+    if (!templateConfig.default_qty_formula) return;
+    if (qtyManuallyEdited && !force) return;
+    const qty = evaluateFormula(templateConfig.default_qty_formula, fieldsData);
+    if (!qty || qty <= 0) return;
+    setItems((prev) =>
+      prev.map((row, idx) =>
+        idx === 0
+          ? { ...row, quantity: qty, amount: roundMoney((Number(row.rate) || 0) * qty) }
+          : row
+      )
+    );
+  };
+
   const handleSelectTemplate = (tplId: string) => {
     setSelectedTemplateId(tplId);
     setManualOverrides({});
+    setQtyManuallyEdited(false);
     const tpl = templates.find((t) => t.id === tplId);
     if (!tpl || currentDraftId) return;
     const cfg = resolveTemplateConfig(tpl);
@@ -284,6 +300,7 @@ export function InvoiceBuilderPage({
       manualOverrides: nextOverrides,
     });
     setCustomFieldsData(recomputed);
+    syncQtyFromFields(recomputed);
   };
 
   const handleResetFormulaField = (key: string) => {
@@ -294,22 +311,18 @@ export function InvoiceBuilderPage({
       manualOverrides: nextOverrides,
     });
     setCustomFieldsData(recomputed);
+    syncQtyFromFields(recomputed);
   };
 
   const handleApplyQtyFormulaToFirstRow = () => {
-    if (!templateConfig.default_qty_formula) return;
-    const qty = evaluateFormula(templateConfig.default_qty_formula, customFieldsData);
-    if (!qty || qty <= 0) return;
-    setItems((prev) =>
-      prev.map((row, idx) =>
-        idx === 0
-          ? { ...row, quantity: qty, amount: roundMoney(row.rate * qty) }
-          : row
-      )
-    );
+    setQtyManuallyEdited(false);
+    syncQtyFromFields(customFieldsData, true);
   };
 
   const handleItemChange = (index: number, patch: Partial<InvoiceItem>) => {
+    if (index === 0 && patch.quantity !== undefined) {
+      setQtyManuallyEdited(true);
+    }
     setItems((prev) =>
       prev.map((row, i) => {
         if (i !== index) return row;

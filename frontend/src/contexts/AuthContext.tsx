@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { getIndianFinancialYearBounds } from '../lib/formatters';
@@ -43,6 +43,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [financialYears, setFinancialYears] = useState<FinancialYear[]>([]);
   const [activeFinancialYear, setActiveFinancialYear] = useState<FinancialYear | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const loadedUserIdRef = useRef<string | null>(null);
 
   const loadFinancialYears = useCallback(async (tenantId: string) => {
     if (!supabase) return;
@@ -89,6 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .filter((m) => Boolean(m.tenant));
 
       setMemberships(normalized);
+      loadedUserIdRef.current = userId;
 
       if (normalized.length === 0) {
         setActiveTenant(null);
@@ -132,21 +134,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (mounted) setLoading(false);
       });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
-      if (nextSession?.user) {
-        setLoading(true);
-        loadWorkspace(nextSession.user.id)
-          .catch((err) => setError(err instanceof Error ? err.message : 'Workspace error'))
-          .finally(() => setLoading(false));
-      } else {
+
+      if (!nextSession?.user) {
+        loadedUserIdRef.current = null;
         setMemberships([]);
         setActiveTenant(null);
         setActiveRole(null);
         setFinancialYears([]);
         setActiveFinancialYear(null);
         setLoading(false);
+        return;
       }
+
+      // Avoid unmounting the active screen on browser tab focus / token refresh for the same user
+      if (event === 'TOKEN_REFRESHED' || loadedUserIdRef.current === nextSession.user.id) {
+        return;
+      }
+
+      setLoading(true);
+      loadWorkspace(nextSession.user.id)
+        .catch((err) => setError(err instanceof Error ? err.message : 'Workspace error'))
+        .finally(() => setLoading(false));
     });
 
     return () => {
