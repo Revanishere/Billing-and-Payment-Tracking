@@ -7,16 +7,26 @@ import { useAuth } from '../contexts/AuthContext';
 import { RecordPaymentModal } from '../components/RecordPaymentModal';
 import type { Customer, CustomerLedgerResult } from '../types/database';
 
-export function LedgerPage() {
+interface LedgerPageProps {
+  initialCustomerId?: string | null;
+}
+
+export function LedgerPage({ initialCustomerId }: LedgerPageProps = {}) {
   const { activeTenant, activeFinancialYear, activeRole } = useAuth();
   const canEdit = activeRole === 'owner' || activeRole === 'admin' || activeRole === 'accountant';
 
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string>('');
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>(initialCustomerId ?? '');
   const [ledger, setLedger] = useState<CustomerLedgerResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [advanceOpen, setAdvanceOpen] = useState(false);
+
+  useEffect(() => {
+    if (initialCustomerId) {
+      setSelectedCustomerId(initialCustomerId);
+    }
+  }, [initialCustomerId]);
 
   useEffect(() => {
     if (!supabase || !activeTenant) return;
@@ -59,6 +69,12 @@ export function LedgerPage() {
       setLoading(false);
     }
   }, [activeTenant, activeFinancialYear, selectedCustomerId]);
+
+  useEffect(() => {
+    if (initialCustomerId) {
+      setSelectedCustomerId(initialCustomerId);
+    }
+  }, [initialCustomerId]);
 
   useEffect(() => {
     loadLedger();

@@ -13,6 +13,7 @@ import {
   BookOpen,
   BarChart3,
   Building2,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { BrandLogo } from './BrandLogo';
@@ -24,6 +25,8 @@ export type NavTab =
   | 'templates'
   | 'customers'
   | 'ledger'
+  | 'reports'
+  | 'backup'
   | 'settings';
 
 interface AppLayoutProps {
@@ -118,13 +121,26 @@ export function AppLayout({ activeTab, onNavigate, children }: AppLayoutProps) {
           ))}
 
           <div className="nav-group-label" style={{ marginTop: '1rem' }}>
-            Upcoming
+            Reports &amp; Backup
           </div>
-          <div className="nav-item disabled" title="Scheduled for Phase 5">
-            <BarChart3 size={16} />
-            <span>Reports &amp; Backup</span>
-            <span className="pill-phase">Phase 5</span>
-          </div>
+          <button
+            type="button"
+            className={`nav-item ${activeTab === 'reports' ? 'active' : ''}`}
+            onClick={() => handleNav('reports')}
+          >
+            <BarChart3 size={18} />
+            <span>Financial Reports</span>
+          </button>
+          {(activeRole === 'owner' || activeRole === 'admin') && (
+            <button
+              type="button"
+              className={`nav-item ${activeTab === 'backup' ? 'active' : ''}`}
+              onClick={() => handleNav('backup')}
+            >
+              <ShieldCheck size={18} />
+              <span>Backup &amp; Restore</span>
+            </button>
+          )}
         </nav>
 
         <div className="sidebar-footer">
@@ -160,6 +176,8 @@ export function AppLayout({ activeTab, onNavigate, children }: AppLayoutProps) {
                 {activeTab === 'templates' && 'Dynamic Invoice Template Designer'}
                 {activeTab === 'customers' && 'Customer & School Directory'}
                 {activeTab === 'ledger' && 'Customer Ledger & Statements'}
+                {activeTab === 'reports' && 'Financial Reports & Analytics'}
+                {activeTab === 'backup' && 'Organization Backup & Verified Restore'}
                 {activeTab === 'settings' && 'Business Profile, Tax & Financial Years'}
               </h2>
             </div>

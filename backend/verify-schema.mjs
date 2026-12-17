@@ -23,6 +23,7 @@ const requiredTables = [
   'payments',
   'credit_notes',
   'ledger_entries',
+  'tenant_backups',
 ];
 
 const requiredRpcs = [
@@ -37,6 +38,10 @@ const requiredRpcs = [
   'duplicate_invoice_template',
   'set_default_invoice_template',
   'save_invoice_draft',
+  'export_tenant_backup_bundle',
+  'create_tenant_cloud_backup',
+  'ensure_daily_cloud_backup',
+  'restore_tenant_backup',
 ];
 
 const requiredConstraints = [

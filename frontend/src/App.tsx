@@ -10,6 +10,10 @@ import { TemplatesPage } from './pages/TemplatesPage';
 import { InvoiceBuilderPage } from './pages/InvoiceBuilderPage';
 import { InvoicesPage } from './pages/InvoicesPage';
 import { LedgerPage } from './pages/LedgerPage';
+import { ReportsPage } from './pages/ReportsPage';
+import { BackupPage } from './pages/BackupPage';
+import { supabase } from './lib/supabase';
+import { hasAutoDailyBackupRunToday, isBackupAuthorizedRole, markAutoDailyBackupRunToday } from './lib/backupEngine';
 import type { Invoice } from './types/database';
 
 const ACTIVE_TAB_KEY = 'rrm_active_tab';
@@ -24,6 +28,8 @@ function getInitialTab(): NavTab {
       'templates',
       'customers',
       'ledger',
+      'reports',
+      'backup',
       'settings',
     ];
     if (saved && valid.includes(saved)) return saved;
@@ -34,13 +40,28 @@ function getInitialTab(): NavTab {
 }
 
 function AppRouter() {
-  const { configured, loading, session, activeTenant, activeFinancialYear, error } = useAuth();
+  const { configured, loading, session, activeTenant, activeFinancialYear, activeRole, error } = useAuth();
   const [activeTab, setActiveTab] = useState<NavTab>(getInitialTab);
   const [draftInvoiceId, setDraftInvoiceId] = useState<string | null>(null);
   const [initialTemplateId, setInitialTemplateId] = useState<string | null>(null);
   const [autoPreviewInvoice, setAutoPreviewInvoice] = useState<Invoice | null>(null);
+  const [ledgerCustomerId, setLedgerCustomerId] = useState<string | null>(null);
   const [builderNonce, setBuilderNonce] = useState(0);
   const clearInitialPreview = useCallback(() => setAutoPreviewInvoice(null), []);
+
+  // Automatic Daily Cloud Backup check (runs once per day silently for authorized admins)
+  useEffect(() => {
+    if (!supabase || !session || !activeTenant || !isBackupAuthorizedRole(activeRole)) return;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (hasAutoDailyBackupRunToday(activeTenant.id, todayIso)) return;
+    supabase
+      .rpc('ensure_daily_cloud_backup', { p_tenant_id: activeTenant.id })
+      .then(({ error: rpcErr }) => {
+        if (!rpcErr) {
+          markAutoDailyBackupRunToday(activeTenant.id, todayIso);
+        }
+      });
+  }, [session, activeTenant, activeRole]);
 
   useEffect(() => {
     try {
@@ -133,8 +154,23 @@ function AppRouter() {
       {activeTab === 'customers' && <CustomersPage key={activeTenant.id} />}
 
       {activeTab === 'ledger' && (
-        <LedgerPage key={`${activeTenant.id}-${activeFinancialYear?.id ?? 'none'}`} />
+        <LedgerPage
+          key={`${activeTenant.id}-${activeFinancialYear?.id ?? 'none'}`}
+          initialCustomerId={ledgerCustomerId}
+        />
       )}
+
+      {activeTab === 'reports' && (
+        <ReportsPage
+          key={`${activeTenant.id}-${activeFinancialYear?.id ?? 'none'}`}
+          onOpenCustomerLedger={(custId) => {
+            setLedgerCustomerId(custId);
+            setActiveTab('ledger');
+          }}
+        />
+      )}
+
+      {activeTab === 'backup' && <BackupPage key={activeTenant.id} />}
 
       {activeTab === 'settings' && <SettingsPage key={activeTenant.id} />}
     </AppLayout>

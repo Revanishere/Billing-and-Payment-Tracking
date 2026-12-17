@@ -360,6 +360,28 @@ code, pre {
   gap: 12px;
 }
 
+.field-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.field-inline input {
+  padding: 5px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  background: #fff;
+}
+
+.print-only-header {
+  display: none;
+}
+
 .invoice-bottom-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1313,6 +1335,24 @@ textarea:focus-visible {
 
   .no-print {
     display: none !important;
+  }
+
+  .print-only-header {
+    display: block !important;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid #0f172a;
+  }
+
+  .print-only-header h2 {
+    margin: 0 0 2px;
+    font-size: 16px;
+  }
+
+  .print-only-header p {
+    margin: 0;
+    font-size: 11px;
+    color: #334155;
   }
 
   .print-modal-backdrop {

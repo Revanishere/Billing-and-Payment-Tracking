@@ -57,3 +57,18 @@ export function exportLedgerToExcel(ledger: CustomerLedgerResult, fyLabel: strin
   const safeCode = ledger.customer.customer_code.replace(/[^a-zA-Z0-9_-]/g, '_');
   XLSX.writeFile(wb, `${safeCode}_Ledger_${fyLabel.replace(/\s+/g, '_')}.xlsx`);
 }
+
+export function exportReportSheetsToExcel(params: {
+  fileName: string;
+  sheets: Array<{ name: string; rows: Array<Record<string, string | number>> }>;
+}): void {
+  const wb = XLSX.utils.book_new();
+  for (const sheet of params.sheets) {
+    const safeRows = sheet.rows.length > 0 ? sheet.rows : [{ Info: 'No records found for selected filters' }];
+    const ws = XLSX.utils.json_to_sheet(safeRows);
+    const safeSheetName = sheet.name.replace(/[\\/?*[\]:]/g, '_').slice(0, 31) || 'Report';
+    XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
+  }
+  const safeFile = params.fileName.replace(/[^a-zA-Z0-9_.-]/g, '_');
+  XLSX.writeFile(wb, safeFile.endsWith('.xlsx') ? safeFile : `${safeFile}.xlsx`);
+}

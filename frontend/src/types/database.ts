@@ -308,3 +308,56 @@ export interface AuditLog {
   summary: string;
   created_at: string;
 }
+
+export type BackupType = 'manual_cloud' | 'auto_daily' | 'pre_restore_safety';
+
+export interface BackupRecordCounts {
+  financial_years: number;
+  customers: number;
+  custom_billing_fields: number;
+  service_item_presets: number;
+  invoice_templates: number;
+  invoices: number;
+  invoice_items: number;
+  payments: number;
+  credit_notes: number;
+  ledger_entries: number;
+}
+
+export interface BackupBundle {
+  schema_version: string;
+  tenant_id: string;
+  tenant_name: string;
+  exported_at: string;
+  checksum_sha256: string;
+  record_counts: BackupRecordCounts;
+  tables: {
+    tenants: Record<string, unknown>[];
+    tenant_counters: Record<string, unknown>[];
+    financial_years: Record<string, unknown>[];
+    customers: Record<string, unknown>[];
+    custom_billing_fields: Record<string, unknown>[];
+    service_item_presets: Record<string, unknown>[];
+    invoice_templates: Record<string, unknown>[];
+    invoices: Record<string, unknown>[];
+    invoice_items: Record<string, unknown>[];
+    payments: Record<string, unknown>[];
+    credit_notes: Record<string, unknown>[];
+    ledger_entries: Record<string, unknown>[];
+  };
+}
+
+export interface TenantBackup {
+  id: string;
+  tenant_id: string;
+  backup_type: BackupType;
+  backup_date: string;
+  schema_version: string;
+  checksum_sha256: string;
+  size_bytes: number;
+  record_counts: BackupRecordCounts;
+  payload?: BackupBundle;
+  notes: string;
+  created_by: string | null;
+  created_at: string;
+}
