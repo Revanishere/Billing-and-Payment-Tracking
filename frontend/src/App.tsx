@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { SupabaseSetupScreen } from './components/SupabaseSetupScreen';
 import { AuthScreen } from './components/AuthScreen';
@@ -10,6 +10,7 @@ import { TemplatesPage } from './pages/TemplatesPage';
 import { InvoiceBuilderPage } from './pages/InvoiceBuilderPage';
 import { InvoicesPage } from './pages/InvoicesPage';
 import { LedgerPage } from './pages/LedgerPage';
+import type { Invoice } from './types/database';
 
 const ACTIVE_TAB_KEY = 'rrm_active_tab';
 
@@ -37,7 +38,9 @@ function AppRouter() {
   const [activeTab, setActiveTab] = useState<NavTab>(getInitialTab);
   const [draftInvoiceId, setDraftInvoiceId] = useState<string | null>(null);
   const [initialTemplateId, setInitialTemplateId] = useState<string | null>(null);
+  const [autoPreviewInvoice, setAutoPreviewInvoice] = useState<Invoice | null>(null);
   const [builderNonce, setBuilderNonce] = useState(0);
+  const clearInitialPreview = useCallback(() => setAutoPreviewInvoice(null), []);
 
   useEffect(() => {
     try {
@@ -96,9 +99,10 @@ function AppRouter() {
           draftInvoiceId={draftInvoiceId}
           initialTemplateId={initialTemplateId}
           onResetNew={() => startNewInvoice(null)}
-          onIssuedOrSaved={() => {
+          onIssuedOrSaved={(issued) => {
             setDraftInvoiceId(null);
             setInitialTemplateId(null);
+            setAutoPreviewInvoice(issued);
             setBuilderNonce((n) => n + 1);
             setActiveTab('invoices');
           }}
@@ -114,6 +118,8 @@ function AppRouter() {
             setBuilderNonce((n) => n + 1);
             setActiveTab('create-invoice');
           }}
+          initialPreviewInvoice={autoPreviewInvoice}
+          onClearInitialPreview={clearInitialPreview}
         />
       )}
 

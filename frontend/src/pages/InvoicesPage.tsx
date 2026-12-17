@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatDate, formatINR } from '../lib/formatters';
+import { extractErrorMessage } from '../lib/invoiceSaveHelpers';
 import { useAuth } from '../contexts/AuthContext';
 import { InvoicePreviewModal } from '../components/InvoicePreviewModal';
 import { RecordPaymentModal } from '../components/RecordPaymentModal';
@@ -19,6 +20,8 @@ import type { Customer, Invoice, InvoiceItem, InvoiceStatus, InvoiceTemplate, Te
 interface InvoicesPageProps {
   onCreateNew: () => void;
   onEditDraft: (invoiceId: string) => void;
+  initialPreviewInvoice?: Invoice | null;
+  onClearInitialPreview?: () => void;
 }
 
 const STATUS_BADGE: Record<InvoiceStatus, string> = {
@@ -29,7 +32,12 @@ const STATUS_BADGE: Record<InvoiceStatus, string> = {
   cancelled: 'badge-danger',
 };
 
-export function InvoicesPage({ onCreateNew, onEditDraft }: InvoicesPageProps) {
+export function InvoicesPage({
+  onCreateNew,
+  onEditDraft,
+  initialPreviewInvoice,
+  onClearInitialPreview,
+}: InvoicesPageProps) {
   const { activeTenant, activeFinancialYear, activeRole } = useAuth();
   const canEdit = activeRole === 'owner' || activeRole === 'admin' || activeRole === 'accountant';
   const isAdmin = activeRole === 'owner' || activeRole === 'admin';
@@ -76,7 +84,7 @@ export function InvoicesPage({ onCreateNew, onEditDraft }: InvoicesPageProps) {
       setCustomers((custRes.data ?? []) as Customer[]);
       setTemplates((tplRes.data ?? []) as InvoiceTemplate[]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load invoices');
+      setError(extractErrorMessage(err, 'Failed to load invoices'));
     } finally {
       setLoading(false);
     }
@@ -99,7 +107,7 @@ export function InvoicesPage({ onCreateNew, onEditDraft }: InvoicesPageProps) {
     });
   }, [invoices, search, statusFilter]);
 
-  const handleOpenPreview = async (inv: Invoice) => {
+  const handleOpenPreview = useCallback(async (inv: Invoice) => {
     if (!supabase || !activeTenant) return;
     setError(null);
     try {
@@ -125,9 +133,16 @@ export function InvoicesPage({ onCreateNew, onEditDraft }: InvoicesPageProps) {
         template: snapTemplate,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load invoice items');
+      setError(extractErrorMessage(err, 'Failed to load invoice items'));
     }
-  };
+  }, [activeTenant, customers, templates]);
+
+  useEffect(() => {
+    if (!initialPreviewInvoice) return;
+    setStatusMsg(`Invoice ${initialPreviewInvoice.invoice_number} saved & issued! Opening A4 Print Preview...`);
+    handleOpenPreview(initialPreviewInvoice);
+    onClearInitialPreview?.();
+  }, [initialPreviewInvoice, handleOpenPreview, onClearInitialPreview]);
 
   const handleDuplicate = async (inv: Invoice) => {
     if (!supabase || !canEdit) return;
@@ -140,7 +155,7 @@ export function InvoicesPage({ onCreateNew, onEditDraft }: InvoicesPageProps) {
       setStatusMsg(`Duplicated ${inv.invoice_number} into new draft ${(data as Invoice).invoice_number}.`);
       await loadInvoices();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to duplicate invoice');
+      setError(extractErrorMessage(err, 'Failed to duplicate invoice'));
     }
   };
 
@@ -158,7 +173,7 @@ export function InvoicesPage({ onCreateNew, onEditDraft }: InvoicesPageProps) {
       setStatusMsg(`Invoice ${inv.invoice_number} cancelled with offsetting Credit Note.`);
       await loadInvoices();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to cancel invoice');
+      setError(extractErrorMessage(err, 'Failed to cancel invoice'));
     }
   };
 

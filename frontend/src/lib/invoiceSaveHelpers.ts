@@ -1,0 +1,54 @@
+import type { InvoiceItem } from '../types/database';
+
+export function extractErrorMessage(err: unknown, fallback: string): string {
+  if (!err) return fallback;
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  if (typeof err === 'string' && err.trim()) {
+    return err.trim();
+  }
+  if (typeof err === 'object') {
+    const obj = err as { message?: unknown; details?: unknown; hint?: unknown; error_description?: unknown };
+    const msg = typeof obj.message === 'string' ? obj.message.trim() : '';
+    const desc = typeof obj.error_description === 'string' ? obj.error_description.trim() : '';
+    const details = typeof obj.details === 'string' ? obj.details.trim() : '';
+    const hint = typeof obj.hint === 'string' ? obj.hint.trim() : '';
+    const base = msg || desc;
+    if (base) {
+      const extra = [details, hint].filter(Boolean).join(' — ');
+      return extra ? `${base} (${extra})` : base;
+    }
+  }
+  return fallback;
+}
+
+export function isStaleDraftError(err: unknown): boolean {
+  const msg = extractErrorMessage(err, '');
+  return /Draft invoice not found|Cannot edit an issued or closed invoice/i.test(msg);
+}
+
+export function isMissingRpcError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = String((err as { code?: unknown }).code ?? '');
+  const msg = extractErrorMessage(err, '');
+  return code === 'PGRST202' || code === '42883' || /Could not find the function/i.test(msg);
+}
+
+export function getValidInvoiceItems(items: InvoiceItem[]): InvoiceItem[] {
+  return (Array.isArray(items) ? items : [])
+    .filter((it) => String(it.description || '').trim().length > 0 && Number(it.quantity) > 0)
+    .map((it, idx) => {
+      const rate = Math.max(0, Number(it.rate) || 0);
+      const quantity = Math.max(0.01, Number(it.quantity) || 1);
+      return {
+        ...it,
+        sort_order: idx + 1,
+        description: String(it.description || '').trim(),
+        rate,
+        quantity,
+        amount: Math.round(rate * quantity * 100) / 100,
+        remarks: String(it.remarks || ''),
+      };
+    });
+}

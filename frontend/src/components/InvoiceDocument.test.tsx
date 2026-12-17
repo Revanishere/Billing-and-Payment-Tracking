@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { InvoiceDocument } from './InvoiceDocument';
+import { InvoicePreviewModal } from './InvoicePreviewModal';
 import type { Customer, InvoiceTemplate, Tenant } from '../types/database';
 
 const mockTenant: Tenant = {
@@ -135,5 +136,57 @@ describe('InvoiceDocument A4 Renderer', () => {
     expect(screen.getByText('INV/2026-27/0001')).toBeInTheDocument();
     expect(screen.getByText('Ten Thousand Rupees Only')).toBeInTheDocument();
     expect(screen.queryByText(/GST \(/)).not.toBeInTheDocument();
+  });
+
+  it('portals InvoicePreviewModal to document.body, sets print isolation class, and autofocuses Print button', () => {
+    const onClose = vi.fn();
+    const { unmount } = render(
+      <InvoicePreviewModal
+        open={true}
+        onClose={onClose}
+        invoice={{
+          invoice_number: 'INV/2026-27/0002',
+          status: 'issued',
+          invoice_date: '2026-12-17',
+          due_date: '2027-01-01',
+          subtotal: 2000,
+          discount_amount: 0,
+          taxable_amount: 0,
+          tax_enabled: false,
+          tax_label: 'GST',
+          tax_rate: 0,
+          tax_amount: 0,
+          additional_charges: 0,
+          grand_total: 2000,
+          received_amount: 0,
+          outstanding_amount: 2000,
+          custom_fields_data: {},
+          notes: '',
+          terms_and_conditions: '',
+        }}
+        items={[
+          {
+            sort_order: 1,
+            description: 'Timetable Service',
+            rate: 2000,
+            quantity: 1,
+            is_taxable: false,
+            amount: 2000,
+            remarks: '',
+          },
+        ]}
+        tenant={mockTenant}
+        customer={mockCustomer}
+        template={timetableTemplate}
+        financialYearLabel="FY 2026-27"
+      />
+    );
+
+    expect(document.body.classList.contains('has-a4-print-modal')).toBe(true);
+    const printBtn = screen.getByRole('button', { name: /Print \/ Download A4 PDF/i });
+    expect(document.activeElement).toBe(printBtn);
+
+    unmount();
+    expect(document.body.classList.contains('has-a4-print-modal')).toBe(false);
   });
 });

@@ -360,6 +360,29 @@ code, pre {
   gap: 12px;
 }
 
+.invoice-bottom-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1.5px solid #cbd5e1;
+  border-radius: var(--radius);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+.btn:focus-visible,
+.icon-btn:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
 /* Search & Forms */
 .search-box {
   flex: 1;
@@ -972,13 +995,13 @@ code, pre {
 
 /* A4 Preview Modal & Sheet */
 .modal-a4-preview {
-  max-width: 900px;
+  max-width: 920px;
   background: #e2e8f0;
 }
 
 .a4-preview-scroll {
-  overflow-x: auto;
-  padding: 8px 0;
+  overflow: auto;
+  padding: 10px 4px;
 }
 
 .a4-sheet {
@@ -993,6 +1016,7 @@ code, pre {
   flex-direction: column;
   gap: 14px;
   font-size: 12.5px;
+  zoom: var(--a4-zoom, 1);
 }
 
 .a4-header {
@@ -1249,38 +1273,74 @@ code, pre {
 }
 
 @page {
-  size: A4;
+  size: A4 portrait;
   margin: 8mm;
 }
 
 @media print {
-  body {
-    background: #fff;
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
+
+  html,
+  body {
+    background: #fff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body.has-a4-print-modal #root {
+    display: none !important;
+  }
+
   .no-print {
     display: none !important;
   }
+
   .print-modal-backdrop {
-    position: static;
-    background: transparent;
-    padding: 0;
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
   }
+
   .modal-a4-preview {
-    max-width: none;
-    max-height: none;
-    box-shadow: none;
-    padding: 0;
-    background: #fff;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #fff !important;
   }
+
   .a4-preview-scroll {
-    padding: 0;
-    overflow: visible;
+    padding: 0 !important;
+    overflow: visible !important;
   }
+
   .a4-sheet {
-    width: 100%;
-    min-height: auto;
-    margin: 0;
-    padding: 6mm;
-    box-shadow: none;
+    zoom: 1 !important;
+    width: 100% !important;
+    max-width: 194mm !important;
+    min-height: auto !important;
+    margin: 0 auto !important;
+    padding: 5mm !important;
+    box-shadow: none !important;
+  }
+
+  .a4-meta-grid,
+  .a4-summary-row,
+  .a4-footer-grid {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

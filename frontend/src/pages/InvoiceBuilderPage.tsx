@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Eye,
   Plus,
@@ -15,6 +15,12 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { calculateInvoiceTotals, formatINR, roundMoney } from '../lib/formatters';
 import { applyTemplateFormulas, evaluateFormula, resolveTemplateConfig } from '../lib/invoiceMath';
+import {
+  extractErrorMessage,
+  getValidInvoiceItems,
+  isMissingRpcError,
+  isStaleDraftError,
+} from '../lib/invoiceSaveHelpers';
 import { QuickCustomerModal } from '../components/QuickCustomerModal';
 import { InvoicePreviewModal } from '../components/InvoicePreviewModal';
 import type {
@@ -258,7 +264,7 @@ export function InvoiceBuilderPage({
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load invoice builder');
+      setError(extractErrorMessage(err, 'Failed to load invoice builder'));
     } finally {
       setLoading(false);
     }
@@ -461,20 +467,107 @@ export function InvoiceBuilderPage({
     setItems((prev) => prev.filter((_, i) => i !== index).map((r, i) => ({ ...r, sort_order: i + 1 })));
   };
 
-  const saveDraftInternal = async (): Promise<Invoice> => {
+  const saveDraftDirectFallback = async (
+    targetDraftId: string | null,
+    validItems: InvoiceItem[]
+  ): Promise<Invoice> => {
+    if (!supabase || !activeTenant || !activeFinancialYear) {
+      throw new Error('Workspace or Financial Year not initialized');
+    }
+    const calc = calculateInvoiceTotals({
+      items: validItems,
+      discountType,
+      discountValue: Number(discountValue || 0),
+      taxEnabled,
+      taxRate: taxEnabled ? Number(taxRate || 0) : 0,
+      additionalCharges: Number(additionalCharges || 0),
+    });
+    const basePayload = {
+      financial_year_id: activeFinancialYear.id,
+      customer_id: selectedCustomerId,
+      template_id: selectedTemplateId || null,
+      template_category: selectedTemplate?.category ?? 'general_service',
+      invoice_date: invoiceDate,
+      due_date: dueDate,
+      subtotal: calc.subtotal,
+      discount_type: discountType,
+      discount_value: Number(discountValue || 0),
+      discount_amount: calc.discount_amount,
+      taxable_amount: calc.taxable_amount,
+      tax_enabled: taxEnabled,
+      tax_label: taxLabel || 'GST',
+      tax_rate: taxEnabled ? Number(taxRate || 0) : 0,
+      tax_amount: calc.tax_amount,
+      additional_charges: Number(additionalCharges || 0),
+      grand_total: calc.grand_total,
+      custom_fields_data: customFieldsData,
+      notes,
+      terms_and_conditions: terms,
+    };
+
+    let savedInv: Invoice;
+    if (targetDraftId) {
+      const { data: updData, error: updErr } = await supabase
+        .from('invoices')
+        .update(basePayload)
+        .eq('id', targetDraftId)
+        .eq('tenant_id', activeTenant.id)
+        .eq('status', 'draft')
+        .select('*')
+        .single();
+      if (updErr) throw updErr;
+      savedInv = updData as Invoice;
+      const { error: delErr } = await supabase.from('invoice_items').delete().eq('invoice_id', savedInv.id);
+      if (delErr) throw delErr;
+    } else {
+      const draftNumber = `DRAFT-${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}-${Math.random().toString(36).slice(2, 6)}`;
+      const { data: insData, error: insErr } = await supabase
+        .from('invoices')
+        .insert({
+          ...basePayload,
+          tenant_id: activeTenant.id,
+          invoice_number: draftNumber,
+          status: 'draft',
+          received_amount: 0,
+          outstanding_amount: 0,
+        })
+        .select('*')
+        .single();
+      if (insErr) throw insErr;
+      savedInv = insData as Invoice;
+    }
+
+    const itemRows = validItems.map((it, idx) => ({
+      tenant_id: activeTenant.id,
+      invoice_id: savedInv.id,
+      sort_order: idx + 1,
+      description: it.description,
+      rate: it.rate,
+      quantity: it.quantity,
+      is_taxable: Boolean(it.is_taxable),
+      amount: it.amount,
+      remarks: it.remarks || '',
+    }));
+    const { error: itemInsErr } = await supabase.from('invoice_items').insert(itemRows);
+    if (itemInsErr) throw itemInsErr;
+    return savedInv;
+  };
+
+  const saveDraftInternal = async (overrideDraftId: string | null | undefined = currentDraftId): Promise<Invoice> => {
     if (!supabase || !activeTenant || !activeFinancialYear) {
       throw new Error('Workspace or Financial Year not initialized');
     }
     if (!selectedCustomerId) {
       throw new Error('Please select or add a Customer / School before saving.');
     }
-    const validItems = items.filter((it) => it.description.trim() && it.quantity > 0);
+    const validItems = getValidInvoiceItems(items);
     if (validItems.length === 0) {
-      throw new Error('Please enter at least one line item with a description.');
+      throw new Error('Please enter at least one line item with a description and quantity.');
     }
 
+    const targetId = overrideDraftId ?? null;
     const { data, error: rpcErr } = await supabase.rpc('save_invoice_draft', {
-      p_invoice_id: currentDraftId,
+      p_invoice_id: targetId,
       p_tenant_id: activeTenant.id,
       p_financial_year_id: activeFinancialYear.id,
       p_customer_id: selectedCustomerId,
@@ -494,23 +587,38 @@ export function InvoiceBuilderPage({
       p_items: validItems,
     });
 
-    if (rpcErr) throw rpcErr;
+    if (rpcErr) {
+      if (targetId && isStaleDraftError(rpcErr)) {
+        setCurrentDraftId(null);
+        return saveDraftInternal(null);
+      }
+      if (isMissingRpcError(rpcErr)) {
+        const fallbackSaved = await saveDraftDirectFallback(targetId, validItems);
+        setCurrentDraftId(fallbackSaved.id);
+        setInvoiceNumber(fallbackSaved.invoice_number);
+        return fallbackSaved;
+      }
+      throw rpcErr;
+    }
+
     const saved = data as Invoice;
     setCurrentDraftId(saved.id);
     setInvoiceNumber(saved.invoice_number);
     return saved;
   };
 
-  const handleSaveDraft = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveDraft = async (openPreviewAfter = true) => {
     setError(null);
     setStatusMsg(null);
     setSaving(true);
     try {
       const saved = await saveDraftInternal();
-      setStatusMsg(`Draft ${saved.invoice_number} saved. Financial totals remain unaffected until issued.`);
+      setStatusMsg(`Draft ${saved.invoice_number} saved. Opening A4 Print Preview...`);
+      if (openPreviewAfter) {
+        setPreviewOpen(true);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save draft');
+      setError(extractErrorMessage(err, 'Failed to save draft'));
     } finally {
       setSaving(false);
     }
@@ -520,6 +628,10 @@ export function InvoiceBuilderPage({
     if (!supabase) return;
     setError(null);
     setStatusMsg(null);
+    if (totals.subtotal <= 0) {
+      setError('कृपया किमान एका आयटमचा दर (Rate > 0) भरा; एकूण रक्कम ₹0 पेक्षा जास्त असणे आवश्यक आहे.');
+      return;
+    }
     setIssuing(true);
     try {
       const savedDraft = await saveDraftInternal();
@@ -536,7 +648,7 @@ export function InvoiceBuilderPage({
       }
       onIssuedOrSaved(issued as Invoice);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to issue invoice');
+      setError(extractErrorMessage(err, 'Failed to issue invoice'));
     } finally {
       setIssuing(false);
     }
@@ -567,23 +679,13 @@ export function InvoiceBuilderPage({
           <button type="button" className="btn btn-secondary" onClick={() => setPreviewOpen(true)}>
             <Eye size={15} /> Preview A4 PDF
           </button>
-          {canEdit && (
-            <>
-              <button type="button" className="btn btn-secondary" onClick={handleSaveDraft} disabled={saving || issuing}>
-                <Save size={15} /> {saving ? 'Saving...' : 'Save Draft'}
-              </button>
-              <button type="button" className="btn btn-primary" onClick={handleIssueInvoice} disabled={saving || issuing}>
-                <Send size={15} /> {issuing ? 'Issuing...' : 'Issue Invoice'}
-              </button>
-            </>
-          )}
         </div>
       </div>
 
       {statusMsg && <div className="alert alert-success">{statusMsg}</div>}
       {error && <div className="alert alert-error">{error}</div>}
 
-      <form onSubmit={handleSaveDraft} className="stack-lg">
+      <form onSubmit={(e) => e.preventDefault()} className="stack-lg">
         {/* Step 1: Template & Dates + Customer Picker */}
         <div className="grid-2">
           <section className="card">
@@ -958,6 +1060,45 @@ export function InvoiceBuilderPage({
             </div>
           </div>
         </section>
+
+        {statusMsg && <div className="alert alert-success">{statusMsg}</div>}
+        {error && <div className="alert alert-error">{error}</div>}
+
+        <div className="invoice-bottom-actions">
+          <div className="muted-sm">
+            माहिती भरल्यानंतर <strong>Tab</strong> ने बटणावर येऊन <strong>Enter</strong> दाबल्यास इनव्हॉइस सेव्ह होऊन A4 प्रिंट प्रिव्ह्यू उघडेल.
+          </div>
+          <div className="btn-row">
+            {onResetNew && (
+              <button type="button" className="btn btn-secondary" onClick={onResetNew} title="Clear current form and start a fresh invoice">
+                <RotateCcw size={15} /> New / Clear
+              </button>
+            )}
+            <button type="button" className="btn btn-secondary" onClick={() => setPreviewOpen(true)}>
+              <Eye size={15} /> Preview Only
+            </button>
+            {canEdit && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => handleSaveDraft(true)}
+                  disabled={saving || issuing}
+                >
+                  <Save size={15} /> {saving ? 'Saving...' : 'Save Draft & Preview A4'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleIssueInvoice}
+                  disabled={saving || issuing}
+                >
+                  <Send size={15} /> {issuing ? 'Issuing...' : 'Save & Issue Invoice (Print Preview)'}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
       </form>
 
       <QuickCustomerModal
