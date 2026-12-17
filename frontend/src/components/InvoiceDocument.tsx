@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BrandLogo } from './BrandLogo';
 import { formatDate, formatINR } from '../lib/formatters';
 import { numberToIndianWords, resolveTemplateConfig } from '../lib/invoiceMath';
+import { resolveInvoiceDocumentHeading } from '../lib/invoiceSaveHelpers';
 import { generateUpiQrDataUrl } from '../lib/exportHelpers';
 import type { Customer, Invoice, InvoiceItem, InvoiceTemplate, Tenant } from '../types/database';
 
@@ -85,15 +86,16 @@ export function InvoiceDocument({
 
   const bank = tenant.bank_details;
   const hasBank = Boolean(bank?.bank_name || bank?.account_number || bank?.ifsc_code);
+  const heading = resolveInvoiceDocumentHeading(invoice, cfg);
 
   return (
     <div className={`a4-sheet layout-${layout}`} style={{ '--doc-primary': primary, '--doc-accent': accent } as React.CSSProperties}>
       {/* Top Header */}
-      <div className="a4-header" style={{ borderBottomColor: primary }}>
+      <div className="a4-header">
         <div className="a4-brand-left">
           <BrandLogo logoUrl={tenant.logo_url} businessName={tenant.name} size={62} />
           <div>
-            <h1 style={{ color: primary }}>{tenant.name}</h1>
+            <h1>{tenant.name}</h1>
             {tenant.tagline && <div className="a4-tagline">{tenant.tagline}</div>}
             {tenant.address && <div className="a4-contact">{tenant.address}</div>}
             <div className="a4-contact">
@@ -109,21 +111,21 @@ export function InvoiceDocument({
         </div>
 
         <div className="a4-title-right">
-          <span className="a4-copy-pill" style={{ borderColor: accent, color: accent }}>
+          <span className="a4-copy-pill">
             {copyLabel}
           </span>
-          <div className="a4-doc-title" style={{ color: primary }}>
-            {cfg.title_en}
+          <div className="a4-doc-title">
+            {heading.titleEn}
           </div>
-          {cfg.title_mr && <div className="a4-doc-title-mr">{cfg.title_mr}</div>}
+          {heading.titleMr && <div className="a4-doc-title-mr">{heading.titleMr}</div>}
           {cfg.subtitle && <div className="a4-subtitle">{cfg.subtitle}</div>}
         </div>
       </div>
 
-      {/* Meta & Customer Grid */}
+      {/* Meta & Customer Grid: Bill To on Left, Invoice/Bill Details on Right */}
       <div className="a4-meta-grid">
         <div className="a4-box">
-          <div className="a4-box-head" style={{ background: primary }}>
+          <div className="a4-box-head">
             Bill To / ग्राहक तपशील
           </div>
           <div className="a4-box-body">
@@ -159,13 +161,13 @@ export function InvoiceDocument({
         </div>
 
         <div className="a4-box">
-          <div className="a4-box-head" style={{ background: primary }}>
+          <div className="a4-box-head">
             Invoice Details / बिल तपशील
           </div>
           <div className="a4-box-body a4-kv-grid">
-            <span>Invoice No:</span>
+            <span>{heading.isReceived ? 'Bill No:' : 'Estimate No:'}</span>
             <strong>{invoice.invoice_number}</strong>
-            <span>Invoice Date:</span>
+            <span>{heading.isReceived ? 'Bill Date:' : 'Estimate Date:'}</span>
             <strong>{formatDate(invoice.invoice_date)}</strong>
             <span>Due Date:</span>
             <strong>{formatDate(invoice.due_date)}</strong>
@@ -192,25 +194,28 @@ export function InvoiceDocument({
         </div>
       )}
 
-      {/* Line Items Table */}
+      {/* Line Items Table: # | Description | Rate | Quantity/Periods | Amount */}
       <table className="a4-table">
         <thead>
-          <tr style={{ background: primary }}>
-            <th style={{ width: 40 }}>#</th>
-            <th>{cfg.columns.description_label}</th>
-            {cfg.columns.show_remarks && <th>Remarks</th>}
-            <th className="num" style={{ width: 100 }}>{cfg.columns.rate_label}</th>
-            <th className="num" style={{ width: 95 }}>{cfg.columns.quantity_label}</th>
+          <tr>
+            <th style={{ width: 38, textAlign: 'center' }}>#</th>
+            <th>{cfg.columns.description_label || 'Description'}</th>
+            <th className="num" style={{ width: 105 }}>{cfg.columns.rate_label || 'Rate (₹)'}</th>
+            <th className="num" style={{ width: 120 }}>{cfg.columns.quantity_label || 'Quantity / Periods'}</th>
             {invoice.tax_enabled && cfg.columns.show_taxable && <th style={{ width: 70 }}>Taxable</th>}
-            <th className="num" style={{ width: 115 }}>{cfg.columns.amount_label}</th>
+            <th className="num" style={{ width: 120 }}>{cfg.columns.amount_label || 'Amount (₹)'}</th>
           </tr>
         </thead>
         <tbody>
           {items.map((item, idx) => (
             <tr key={idx}>
-              <td>{idx + 1}</td>
-              <td>{item.description}</td>
-              {cfg.columns.show_remarks && <td className="a4-muted-cell">{item.remarks || '—'}</td>}
+              <td style={{ textAlign: 'center' }}>{idx + 1}</td>
+              <td>
+                <div>{item.description}</div>
+                {cfg.columns.show_remarks && item.remarks?.trim() && (
+                  <div className="a4-muted-cell">{item.remarks}</div>
+                )}
+              </td>
               <td className="num">{formatINR(item.rate)}</td>
               <td className="num">{item.quantity}</td>
               {invoice.tax_enabled && cfg.columns.show_taxable && <td>{item.is_taxable ? 'Yes' : 'No'}</td>}
@@ -267,7 +272,7 @@ export function InvoiceDocument({
                 <td className="num">{formatINR(invoice.additional_charges)}</td>
               </tr>
             )}
-            <tr className="a4-grand-row" style={{ background: primary }}>
+            <tr className="a4-grand-row">
               <td>Grand Total</td>
               <td className="num">{formatINR(invoice.grand_total)}</td>
             </tr>

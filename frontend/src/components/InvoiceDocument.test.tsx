@@ -136,6 +136,65 @@ describe('InvoiceDocument A4 Renderer', () => {
     expect(screen.getByText('INV/2026-27/0001')).toBeInTheDocument();
     expect(screen.getByText('Ten Thousand Rupees Only')).toBeInTheDocument();
     expect(screen.queryByText(/GST \(/)).not.toBeInTheDocument();
+    // Received > 0 shows CASH MEMO
+    expect(screen.getByText(/CASH MEMO/i)).toBeInTheDocument();
+    expect(screen.getByText(/कॅश मेमो/)).toBeInTheDocument();
+
+    // Table headers order: #, Description, Rate, Qty/Periods, Amount
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent?.trim() || '');
+    expect(headers).toEqual([
+      '#',
+      'Service / Work Description (कामाचा तपशील)',
+      'Rate (₹)',
+      'Qty / Periods',
+      'Amount (₹)',
+    ]);
+  });
+
+  it('automatically shows ESTIMATE when invoice has not received payment (received_amount = 0)', () => {
+    render(
+      <InvoiceDocument
+        invoice={{
+          invoice_number: 'DRAFT-001',
+          status: 'draft',
+          invoice_date: '2026-12-17',
+          due_date: '2027-01-01',
+          subtotal: 5000,
+          discount_amount: 0,
+          taxable_amount: 0,
+          tax_enabled: false,
+          tax_label: 'GST',
+          tax_rate: 0,
+          tax_amount: 0,
+          additional_charges: 0,
+          grand_total: 5000,
+          received_amount: 0,
+          outstanding_amount: 5000,
+          custom_fields_data: {},
+          notes: '',
+          terms_and_conditions: '',
+        }}
+        items={[
+          {
+            sort_order: 1,
+            description: 'Timetable Service',
+            rate: 50,
+            quantity: 100,
+            is_taxable: false,
+            amount: 5000,
+            remarks: '',
+          },
+        ]}
+        tenant={mockTenant}
+        customer={mockCustomer}
+        template={timetableTemplate}
+        financialYearLabel="FY 2026-27"
+      />
+    );
+
+    expect(screen.getByText('ESTIMATE')).toBeInTheDocument();
+    expect(screen.getByText('एस्टिमेट')).toBeInTheDocument();
+    expect(screen.queryByText(/CASH MEMO/i)).not.toBeInTheDocument();
   });
 
   it('portals InvoicePreviewModal to document.body, sets print isolation class, and autofocuses Print button', () => {

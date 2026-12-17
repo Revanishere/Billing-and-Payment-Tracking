@@ -52,3 +52,29 @@ export function getValidInvoiceItems(items: InvoiceItem[]): InvoiceItem[] {
       };
     });
 }
+
+export function resolveInvoiceDocumentHeading(
+  invoice: { status?: string; received_amount?: number },
+  cfg: { title_en?: string; title_mr?: string } = {}
+): { titleEn: string; titleMr: string; isReceived: boolean } {
+  const isReceived =
+    invoice.status === 'paid' ||
+    invoice.status === 'partial' ||
+    Number(invoice.received_amount || 0) > 0;
+
+  if (!isReceived) {
+    return {
+      titleEn: 'ESTIMATE',
+      titleMr: 'एस्टिमेट',
+      isReceived: false,
+    };
+  }
+
+  const rawEn = String(cfg.title_en || '').trim();
+  const rawMr = String(cfg.title_mr || '').trim();
+  return {
+    titleEn: /cash\s*memo/i.test(rawEn) ? rawEn : 'CASH MEMO',
+    titleMr: rawMr.includes('कॅश') ? rawMr : 'कॅश मेमो',
+    isReceived: true,
+  };
+}
