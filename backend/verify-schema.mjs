@@ -42,6 +42,7 @@ const requiredRpcs = [
   'create_tenant_cloud_backup',
   'ensure_daily_cloud_backup',
   'restore_tenant_backup',
+  'delete_invoice_or_draft',
 ];
 
 const requiredConstraints = [

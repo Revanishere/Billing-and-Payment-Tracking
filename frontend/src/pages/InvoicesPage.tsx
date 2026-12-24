@@ -8,10 +8,11 @@ import {
   Copy,
   Ban,
   Printer,
+  Trash2,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatDate, formatINR } from '../lib/formatters';
-import { extractErrorMessage } from '../lib/invoiceSaveHelpers';
+import { extractErrorMessage, isMissingRpcError } from '../lib/invoiceSaveHelpers';
 import { useAuth } from '../contexts/AuthContext';
 import { InvoicePreviewModal } from '../components/InvoicePreviewModal';
 import { RecordPaymentModal } from '../components/RecordPaymentModal';
@@ -177,6 +178,66 @@ export function InvoicesPage({
     }
   };
 
+  const handleDeleteInvoice = async (inv: Invoice) => {
+    if (!supabase || !activeTenant) return;
+    const isDraft = inv.status === 'draft';
+    if (isDraft && !canEdit) return;
+    if (!isDraft && !isAdmin) return;
+
+    const confirmText = isDraft
+      ? `Delete draft ${inv.invoice_number}? This cannot be undone.`
+      : `Delete ${inv.status.toUpperCase()} invoice ${inv.invoice_number}? This will permanently remove the invoice, its linked payments/credit notes, and update Customer Ledger & Dashboard totals.`;
+    if (!window.confirm(confirmText)) return;
+
+    setError(null);
+    setStatusMsg(null);
+
+    try {
+      const { error: rpcErr } = await supabase.rpc('delete_invoice_or_draft', {
+        p_invoice_id: inv.id,
+        p_reason: isDraft ? 'Draft discarded' : 'Deleted from All Invoices register',
+      });
+
+      if (rpcErr) {
+        if (isMissingRpcError(rpcErr)) {
+          if (isDraft) {
+            const { error: delErr } = await supabase
+              .from('invoices')
+              .delete()
+              .eq('id', inv.id)
+              .eq('tenant_id', activeTenant.id)
+              .eq('status', 'draft');
+            if (delErr) throw delErr;
+          } else {
+            throw new Error(
+              'Database delete function is not installed yet. Run database/migrations/011_delete_invoice_rpc.sql (or schema_all.sql) in Supabase SQL Editor, then retry.'
+            );
+          }
+        } else {
+          throw rpcErr;
+        }
+      }
+
+      try {
+        const key = `rrm_unsaved_invoice_${activeTenant.id}`;
+        const raw = localStorage.getItem(key);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.currentDraftId === inv.id) {
+            localStorage.removeItem(key);
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+
+      setStatusMsg(`Deleted ${isDraft ? 'draft' : 'invoice'} ${inv.invoice_number}.`);
+      await loadInvoices();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to delete invoice'));
+    }
+  };
+
   return (
     <div className="stack-lg">
       <div className="toolbar">
@@ -319,6 +380,18 @@ export function InvoicesPage({
                             onClick={() => handleCancelInvoice(inv)}
                           >
                             <Ban size={15} />
+                          </button>
+                        )}
+
+                        {((inv.status === 'draft' && canEdit) || (inv.status !== 'draft' && isAdmin)) && (
+                          <button
+                            type="button"
+                            className="icon-btn icon-btn-danger"
+                            title={inv.status === 'draft' ? 'Delete Draft' : 'Delete Invoice'}
+                            aria-label={`Delete ${inv.invoice_number}`}
+                            onClick={() => handleDeleteInvoice(inv)}
+                          >
+                            <Trash2 size={15} />
                           </button>
                         )}
                       </div>

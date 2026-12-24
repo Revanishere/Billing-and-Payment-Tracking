@@ -594,6 +594,12 @@ textarea:focus-visible {
   color: var(--text);
 }
 
+.icon-btn-danger:hover {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #dc2626;
+}
+
 .link-btn {
   background: none;
   border: none;
