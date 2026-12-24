@@ -23,6 +23,7 @@ interface InvoicesPageProps {
   onEditDraft: (invoiceId: string) => void;
   initialPreviewInvoice?: Invoice | null;
   onClearInitialPreview?: () => void;
+  refreshTrigger?: number;
 }
 
 const STATUS_BADGE: Record<InvoiceStatus, string> = {
@@ -38,6 +39,7 @@ export function InvoicesPage({
   onEditDraft,
   initialPreviewInvoice,
   onClearInitialPreview,
+  refreshTrigger = 0,
 }: InvoicesPageProps) {
   const { activeTenant, activeFinancialYear, activeRole } = useAuth();
   const canEdit = activeRole === 'owner' || activeRole === 'admin' || activeRole === 'accountant';
@@ -93,7 +95,7 @@ export function InvoicesPage({
 
   useEffect(() => {
     loadInvoices();
-  }, [loadInvoices]);
+  }, [loadInvoices, refreshTrigger]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

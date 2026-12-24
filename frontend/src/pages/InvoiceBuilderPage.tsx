@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Eye,
   Plus,
@@ -34,6 +34,8 @@ import type {
 interface InvoiceBuilderPageProps {
   draftInvoiceId?: string | null;
   initialTemplateId?: string | null;
+  isActive?: boolean;
+  onDraftSynced?: () => void;
   onResetNew?: () => void;
   onIssuedOrSaved: (invoice: Invoice) => void;
 }
@@ -41,6 +43,8 @@ interface InvoiceBuilderPageProps {
 export function InvoiceBuilderPage({
   draftInvoiceId,
   initialTemplateId,
+  isActive = true,
+  onDraftSynced,
   onResetNew,
   onIssuedOrSaved,
 }: InvoiceBuilderPageProps) {
@@ -87,6 +91,10 @@ export function InvoiceBuilderPage({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [issuing, setIssuing] = useState(false);
+  const hydratedRef = useRef(false);
+  const isDraftDirtyRef = useRef(false);
+  const wasActiveRef = useRef(isActive);
+  const prevDefaultTermsRef = useRef((activeTenant?.terms_and_conditions ?? '').replace(/\\n/g, '\n'));
 
   const selectedTemplate = useMemo(
     () => templates.find((t) => t.id === selectedTemplateId) ?? null,
@@ -266,9 +274,54 @@ export function InvoiceBuilderPage({
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to load invoice builder'));
     } finally {
+      hydratedRef.current = true;
+      isDraftDirtyRef.current = false;
       setLoading(false);
     }
-  }, [activeTenant, draftInvoiceId, initialTemplateId]);
+  }, [activeTenant?.id, draftInvoiceId, initialTemplateId]);
+
+  const refreshReferenceLists = useCallback(async () => {
+    if (!supabase || !activeTenant) return;
+    try {
+      const [tplRes, custRes, presetRes] = await Promise.all([
+        supabase
+          .from('invoice_templates')
+          .select('*')
+          .eq('tenant_id', activeTenant.id)
+          .eq('is_active', true)
+          .order('is_default', { ascending: false })
+          .order('created_at', { ascending: true }),
+        supabase
+          .from('customers')
+          .select('*')
+          .eq('tenant_id', activeTenant.id)
+          .eq('is_active', true)
+          .order('customer_name'),
+        supabase
+          .from('service_item_presets')
+          .select('*')
+          .eq('tenant_id', activeTenant.id)
+          .eq('is_active', true)
+          .order('title'),
+      ]);
+
+      if (!tplRes.error && tplRes.data) setTemplates(tplRes.data as InvoiceTemplate[]);
+      if (!custRes.error && custRes.data) setCustomers(custRes.data as Customer[]);
+      if (!presetRes.error && presetRes.data) setPresets(presetRes.data as ServiceItemPreset[]);
+    } catch {
+      // silent background refresh
+    }
+  }, [activeTenant]);
+
+  // Sync updated tenant defaults (Terms & Tax) when Settings are saved
+  useEffect(() => {
+    if (!activeTenant || currentDraftId) return;
+    const nextDefaultTerms = (activeTenant.terms_and_conditions ?? '').replace(/\\n/g, '\n');
+    if (terms === prevDefaultTermsRef.current) {
+      setTerms(nextDefaultTerms);
+    }
+    prevDefaultTermsRef.current = nextDefaultTerms;
+  }, [activeTenant, currentDraftId, terms]);
 
   useEffect(() => {
     loadWorkspaceData();
@@ -277,6 +330,9 @@ export function InvoiceBuilderPage({
   // Persist in-progress invoice form locally so browser tab reloads never lose typed entries
   useEffect(() => {
     if (loading || !activeTenant || !selectedTemplateId) return;
+    if (hydratedRef.current) {
+      isDraftDirtyRef.current = true;
+    }
     try {
       const storageKey = `rrm_unsaved_invoice_${activeTenant.id}`;
       localStorage.setItem(
@@ -594,6 +650,7 @@ export function InvoiceBuilderPage({
       }
       if (isMissingRpcError(rpcErr)) {
         const fallbackSaved = await saveDraftDirectFallback(targetId, validItems);
+        isDraftDirtyRef.current = false;
         setCurrentDraftId(fallbackSaved.id);
         setInvoiceNumber(fallbackSaved.invoice_number);
         return fallbackSaved;
@@ -602,10 +659,39 @@ export function InvoiceBuilderPage({
     }
 
     const saved = data as Invoice;
+    isDraftDirtyRef.current = false;
     setCurrentDraftId(saved.id);
     setInvoiceNumber(saved.invoice_number);
     return saved;
   };
+
+  const autoSaveOnLeaveRef = useRef<() => void>(() => {});
+  autoSaveOnLeaveRef.current = () => {
+    if (!currentDraftId || !isDraftDirtyRef.current || !selectedCustomerId) return;
+    const valid = getValidInvoiceItems(items);
+    if (valid.length === 0) return;
+    saveDraftInternal(currentDraftId)
+      .then(() => onDraftSynced?.())
+      .catch(() => {
+        // Leave localStorage backup intact if network save fails
+      });
+  };
+
+  // Sync across tab switches: refresh Customers/Templates/Presets when returning;
+  // auto-save dirty existing DB drafts when navigating away so All Invoices stays current.
+  useEffect(() => {
+    const prevActive = wasActiveRef.current;
+    wasActiveRef.current = isActive;
+
+    if (!prevActive && isActive) {
+      refreshReferenceLists();
+      return;
+    }
+
+    if (prevActive && !isActive) {
+      autoSaveOnLeaveRef.current();
+    }
+  }, [isActive, refreshReferenceLists]);
 
   const handleSaveDraft = async (openPreviewAfter = true) => {
     setError(null);

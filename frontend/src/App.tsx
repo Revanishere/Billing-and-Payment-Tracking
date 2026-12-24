@@ -47,6 +47,7 @@ function AppRouter() {
   const [autoPreviewInvoice, setAutoPreviewInvoice] = useState<Invoice | null>(null);
   const [ledgerCustomerId, setLedgerCustomerId] = useState<string | null>(null);
   const [builderNonce, setBuilderNonce] = useState(0);
+  const [invoicesRefreshNonce, setInvoicesRefreshNonce] = useState(0);
   const clearInitialPreview = useCallback(() => setAutoPreviewInvoice(null), []);
 
   // Automatic Daily Cloud Backup check (runs once per day silently for authorized admins)
@@ -119,6 +120,8 @@ function AppRouter() {
           key={`${activeTenant.id}-${draftInvoiceId ?? 'new'}-${initialTemplateId ?? 'default'}-${builderNonce}`}
           draftInvoiceId={draftInvoiceId}
           initialTemplateId={initialTemplateId}
+          isActive={activeTab === 'create-invoice'}
+          onDraftSynced={() => setInvoicesRefreshNonce((n) => n + 1)}
           onResetNew={() => startNewInvoice(null)}
           onIssuedOrSaved={(issued) => {
             setDraftInvoiceId(null);
@@ -141,6 +144,7 @@ function AppRouter() {
           }}
           initialPreviewInvoice={autoPreviewInvoice}
           onClearInitialPreview={clearInitialPreview}
+          refreshTrigger={invoicesRefreshNonce}
         />
       )}
 
@@ -172,7 +176,9 @@ function AppRouter() {
 
       {activeTab === 'backup' && <BackupPage key={activeTenant.id} />}
 
-      {activeTab === 'settings' && <SettingsPage key={activeTenant.id} />}
+      <div style={{ display: activeTab === 'settings' ? 'block' : 'none' }}>
+        <SettingsPage key={activeTenant.id} />
+      </div>
     </AppLayout>
   );
 }
