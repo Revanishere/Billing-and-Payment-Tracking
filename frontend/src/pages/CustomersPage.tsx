@@ -73,6 +73,7 @@ export function CustomersPage() {
         c.customer_name.toLowerCase().includes(q) ||
         c.customer_code.toLowerCase().includes(q) ||
         c.school_or_organization.toLowerCase().includes(q) ||
+        (c.contact_person || '').toLowerCase().includes(q) ||
         c.udise_code.toLowerCase().includes(q) ||
         c.phone.toLowerCase().includes(q) ||
         c.city.toLowerCase().includes(q)
@@ -268,6 +269,7 @@ export function CustomersPage() {
                 <tr>
                   <th>Customer ID</th>
                   <th>Customer / School Name</th>
+                  <th>Contact Person</th>
                   <th>Contact</th>
                   <th>Location</th>
                   <th className="num">Opening Bal</th>
@@ -288,6 +290,7 @@ export function CustomersPage() {
                       )}
                       {cust.udise_code && <div className="muted-sm">UDISE: {cust.udise_code}</div>}
                     </td>
+                    <td>{cust.contact_person || '—'}</td>
                     <td>
                       <div>{cust.phone || '—'}</div>
                       {cust.email && <div className="muted-sm">{cust.email}</div>}
@@ -348,6 +351,9 @@ export function CustomersPage() {
             </button>
           </div>
           <div className="detail-grid">
+            <div>
+              <strong>Contact Person:</strong> {selectedCustomer.contact_person || '—'}
+            </div>
             <div>
               <Phone size={14} /> <strong>Phone:</strong> {selectedCustomer.phone || '—'}{' '}
               {selectedCustomer.alternate_phone ? ` / ${selectedCustomer.alternate_phone}` : ''}
