@@ -102,7 +102,7 @@ DECLARE
   }'::jsonb;
 
   v_general_cfg jsonb := '{
-    "title_en": "CASH MEMO / SERVICE INVOICE",
+    "title_en": "CASH MEMO",
     "title_mr": "सेवा बिल / कॅश मेमो",
     "subtitle": "General School & Multiservice Billing",
     "show_udise": true,

@@ -1470,7 +1470,7 @@ DECLARE
   }'::jsonb;
 
   v_general_cfg jsonb := '{
-    "title_en": "CASH MEMO / SERVICE INVOICE",
+    "title_en": "CASH MEMO",
     "title_mr": "à¤¸à¥‡à¤µà¤¾ à¤¬à¤¿à¤² / à¤•à¥…à¤¶ à¤®à¥‡à¤®à¥‹",
     "subtitle": "General School & Multiservice Billing",
     "show_udise": true,
@@ -1767,7 +1767,6 @@ WHERE terms_and_conditions LIKE '%\n%';
 UPDATE public.invoices
 SET terms_and_conditions = replace(terms_and_conditions, '\n', E'\n')
 WHERE status = 'draft' AND terms_and_conditions LIKE '%\n%';
-
 
 -- ============================================================================
 -- 010_phase5_backup_and_restore.sql

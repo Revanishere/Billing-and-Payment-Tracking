@@ -5,6 +5,7 @@ import {
   getValidInvoiceItems,
   isMissingRpcError,
   isStaleDraftError,
+  resolveInvoiceDocumentHeading,
 } from './invoiceSaveHelpers';
 
 describe('invoiceSaveHelpers', () => {
@@ -61,5 +62,12 @@ describe('invoiceSaveHelpers', () => {
     expect(
       buildInvoicePdfFileName({ invoice_number: 'DRAFT-1', status: 'draft', received_amount: 0 }, '')
     ).toBe('Estimate_Invoice_DRAFT-1');
+
+    expect(
+      resolveInvoiceDocumentHeading(
+        { status: 'paid', received_amount: 200 },
+        { title_en: 'CASH MEMO / SERVICE INVOICE', title_mr: 'सेवा बिल / कॅश मेमो' }
+      ).titleEn
+    ).toBe('CASH MEMO');
   });
 });

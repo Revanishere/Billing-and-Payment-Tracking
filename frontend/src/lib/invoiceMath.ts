@@ -251,7 +251,7 @@ export function getDefaultTemplateConfig(category: TemplateCategory | string): T
   }
 
   return {
-    title_en: 'CASH MEMO / SERVICE INVOICE',
+    title_en: 'CASH MEMO',
     title_mr: 'सेवा बिल / कॅश मेमो',
     subtitle: 'General School & Multiservice Billing',
     show_udise: true,

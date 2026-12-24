@@ -141,6 +141,7 @@ describe('InvoiceDocument A4 Renderer', () => {
     expect(screen.queryByText(/GST \(/)).not.toBeInTheDocument();
     // Received > 0 shows CASH MEMO
     expect(screen.getByText(/CASH MEMO/i)).toBeInTheDocument();
+    expect(screen.queryByText(/SERVICE INVOICE/i)).not.toBeInTheDocument();
     expect(screen.getByText(/कॅश मेमो/)).toBeInTheDocument();
 
     // Table headers order: #, Description, Rate, Qty/Periods, Amount

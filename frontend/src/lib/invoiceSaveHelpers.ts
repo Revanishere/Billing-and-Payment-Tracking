@@ -72,8 +72,12 @@ export function resolveInvoiceDocumentHeading(
 
   const rawEn = String(cfg.title_en || '').trim();
   const rawMr = String(cfg.title_mr || '').trim();
+  const cleanedEn = rawEn
+    .replace(/\s*\/\s*SERVICE INVOICE/gi, '')
+    .replace(/\bSERVICE INVOICE\b/gi, '')
+    .trim();
   return {
-    titleEn: /cash\s*memo/i.test(rawEn) ? rawEn : 'CASH MEMO',
+    titleEn: /cash\s*memo/i.test(cleanedEn) ? cleanedEn : 'CASH MEMO',
     titleMr: rawMr.includes('कॅश') ? rawMr : 'कॅश मेमो',
     isReceived: true,
   };
