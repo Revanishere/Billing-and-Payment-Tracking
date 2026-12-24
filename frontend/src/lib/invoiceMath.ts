@@ -177,7 +177,7 @@ export function getDefaultTemplateConfig(category: TemplateCategory | string): T
       ],
       default_qty_formula: 'total_periods',
       default_items: [
-        { description: 'School Master & Class-wise Timetable Design', rate: 25, quantity: 1, is_taxable: false, remarks: '' },
+        { description: 'School Teacher & Class-wise Timetable Design', rate: 6, quantity: 1, is_taxable: false, remarks: '' },
       ],
     };
   }
@@ -277,6 +277,22 @@ export function resolveTemplateConfig(template: InvoiceTemplate | null | undefin
   const base = getDefaultTemplateConfig(template?.category ?? 'general_service');
   const raw = template?.config;
   if (!raw) return base;
+  const rawItems =
+    Array.isArray(raw.default_items) && raw.default_items.length > 0 ? raw.default_items : base.default_items;
+
+  const normalizedItems = rawItems.map((item) => {
+    const desc = String(item.description || '').trim();
+    const isLegacyMasterDefault =
+      template?.category === 'school_timetable' &&
+      /^School Master(?: Timetable)? & Class-wise Timetable Design$/i.test(desc);
+    if (!isLegacyMasterDefault) return item;
+    return {
+      ...item,
+      description: 'School Teacher & Class-wise Timetable Design',
+      rate: Number(item.rate) === 25 ? 6 : item.rate,
+    };
+  });
+
   return {
     ...base,
     ...raw,
@@ -285,8 +301,7 @@ export function resolveTemplateConfig(template: InvoiceTemplate | null | undefin
       ...(raw.columns ?? {}),
     },
     fields: Array.isArray(raw.fields) && raw.fields.length > 0 ? raw.fields : base.fields,
-    default_items:
-      Array.isArray(raw.default_items) && raw.default_items.length > 0 ? raw.default_items : base.default_items,
+    default_items: normalizedItems,
   };
 }
 

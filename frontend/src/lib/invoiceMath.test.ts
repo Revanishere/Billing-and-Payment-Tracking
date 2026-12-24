@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { applyTemplateFormulas, evaluateFormula, getDefaultTemplateConfig, numberToIndianWords } from './invoiceMath';
+import {
+  applyTemplateFormulas,
+  evaluateFormula,
+  getDefaultTemplateConfig,
+  numberToIndianWords,
+  resolveTemplateConfig,
+} from './invoiceMath';
 
 describe('Phase 2 Dynamic Template Formulas & Words', () => {
   it('evaluates school timetable class and period formulas safely', () => {
@@ -54,5 +60,39 @@ describe('Phase 2 Dynamic Template Formulas & Words', () => {
     expect(numberToIndianWords(10000)).toBe('Ten Thousand Rupees Only');
     expect(numberToIndianWords(125450)).toBe('One Lakh Twenty Five Thousand Four Hundred Fifty Rupees Only');
     expect(numberToIndianWords(0)).toBe('Zero Rupees Only');
+  });
+
+  it('uses School Teacher wording and default rate 6 for school_timetable templates', () => {
+    const def = getDefaultTemplateConfig('school_timetable');
+    expect(def.default_items[0].description).toBe('School Teacher & Class-wise Timetable Design');
+    expect(def.default_items[0].rate).toBe(6);
+
+    const legacyResolved = resolveTemplateConfig({
+      id: 't1',
+      tenant_id: 'ten1',
+      slug: 'school-timetable',
+      name: 'School Timetable Invoice',
+      category: 'school_timetable',
+      description: '',
+      visible_fields: [],
+      layout_style: 'classic_memo',
+      color_palette: { primary: '#1e3a8a', accent: '#0f766e' },
+      config: {
+        default_items: [
+          {
+            description: 'School Master Timetable & Class-wise Timetable Design',
+            rate: 25,
+            quantity: 1,
+            is_taxable: false,
+          },
+        ],
+      },
+      is_default: true,
+      is_active: true,
+      created_at: '',
+      updated_at: '',
+    });
+    expect(legacyResolved.default_items[0].description).toBe('School Teacher & Class-wise Timetable Design');
+    expect(legacyResolved.default_items[0].rate).toBe(6);
   });
 });

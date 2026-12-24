@@ -45,7 +45,7 @@ DECLARE
     ],
     "default_qty_formula": "total_periods",
     "default_items": [
-      { "description": "School Master Timetable & Class-wise Timetable Design", "rate": 25, "quantity": 1, "is_taxable": false, "remarks": "Per Period / Class" }
+      { "description": "School Teacher & Class-wise Timetable Design", "rate": 6, "quantity": 1, "is_taxable": false, "remarks": "Per Period / Class" }
     ]
   }'::jsonb;
 
