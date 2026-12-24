@@ -78,3 +78,15 @@ export function resolveInvoiceDocumentHeading(
     isReceived: true,
   };
 }
+
+export function buildInvoicePdfFileName(
+  invoice: { invoice_number?: string; status?: string; received_amount?: number },
+  customerName?: string | null,
+  cfg?: { title_en?: string; title_mr?: string }
+): string {
+  const { isReceived } = resolveInvoiceDocumentHeading(invoice, cfg);
+  const docKind = isReceived ? 'Cash_Memo' : 'Estimate';
+  const invNo = (invoice.invoice_number || 'Draft').replace(/[\\/:*?"<>|]+/g, '_');
+  const custName = (customerName || '').trim().replace(/[\\/:*?"<>|]+/g, '_').slice(0, 40);
+  return custName ? `${docKind}_Invoice_${invNo}_${custName}` : `${docKind}_Invoice_${invNo}`;
+}

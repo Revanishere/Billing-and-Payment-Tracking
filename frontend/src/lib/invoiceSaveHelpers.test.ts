@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildInvoicePdfFileName,
   extractErrorMessage,
   getValidInvoiceItems,
   isMissingRpcError,
@@ -40,5 +41,25 @@ describe('invoiceSaveHelpers', () => {
     expect(valid).toHaveLength(1);
     expect(valid[0].description).toBe('Timetable Design');
     expect(valid[0].amount).toBe(10000);
+  });
+
+  it('prefixes Estimate or Cash_Memo before Invoice in PDF filenames', () => {
+    expect(
+      buildInvoicePdfFileName(
+        { invoice_number: 'INV/2026-27/0004', status: 'issued', received_amount: 0 },
+        'श्री कामसिद्ध विद्यालय, खुपसंगी'
+      )
+    ).toBe('Estimate_Invoice_INV_2026-27_0004_श्री कामसिद्ध विद्यालय, खुपसंगी');
+
+    expect(
+      buildInvoicePdfFileName(
+        { invoice_number: 'INV/2026-27/0004', status: 'paid', received_amount: 3258 },
+        'श्री कामसिद्ध विद्यालय, खुपसंगी'
+      )
+    ).toBe('Cash_Memo_Invoice_INV_2026-27_0004_श्री कामसिद्ध विद्यालय, खुपसंगी');
+
+    expect(
+      buildInvoicePdfFileName({ invoice_number: 'DRAFT-1', status: 'draft', received_amount: 0 }, '')
+    ).toBe('Estimate_Invoice_DRAFT-1');
   });
 });

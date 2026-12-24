@@ -135,6 +135,9 @@ describe('InvoiceDocument A4 Renderer', () => {
     expect(screen.getByText('श्री शिवाजी माध्यमिक विद्यालय')).toBeInTheDocument();
     expect(screen.getByText('INV/2026-27/0001')).toBeInTheDocument();
     expect(screen.getByText('Ten Thousand Rupees Only')).toBeInTheDocument();
+    expect(
+      screen.getByText('This is a computer-generated invoice, so signature is not necessary.')
+    ).toBeInTheDocument();
     expect(screen.queryByText(/GST \(/)).not.toBeInTheDocument();
     // Received > 0 shows CASH MEMO
     expect(screen.getByText(/CASH MEMO/i)).toBeInTheDocument();

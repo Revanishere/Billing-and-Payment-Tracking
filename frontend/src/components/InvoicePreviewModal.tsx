@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, X } from 'lucide-react';
 import { InvoiceDocument } from './InvoiceDocument';
+import { resolveTemplateConfig } from '../lib/invoiceMath';
+import { buildInvoicePdfFileName } from '../lib/invoiceSaveHelpers';
 import type { Customer, Invoice, InvoiceItem, InvoiceTemplate, Tenant } from '../types/database';
 
 interface InvoicePreviewModalProps {
@@ -65,9 +67,8 @@ export function InvoicePreviewModal({
 
   const handlePrint = () => {
     const originalTitle = document.title;
-    const invNo = (invoice.invoice_number || 'Draft').replace(/[\\/:*?"<>|]+/g, '_');
-    const custName = (customer?.customer_name || '').trim().replace(/[\\/:*?"<>|]+/g, '_').slice(0, 40);
-    document.title = custName ? `Invoice_${invNo}_${custName}` : `Invoice_${invNo}`;
+    const cfg = resolveTemplateConfig(template);
+    document.title = buildInvoicePdfFileName(invoice, customer?.customer_name, cfg);
 
     let restored = false;
     const restoreTitle = () => {

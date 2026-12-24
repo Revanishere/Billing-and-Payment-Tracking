@@ -346,6 +346,9 @@ export function InvoiceDocument({
             <div className="a4-sig-line" />
             <strong>{tenant.authorized_signatory || 'Authorized Signatory'}</strong>
             <div className="a4-muted-line">For {tenant.name}</div>
+            <div className="a4-computer-note">
+              This is a computer-generated invoice, so signature is not necessary.
+            </div>
           </div>
         </div>
       </div>
